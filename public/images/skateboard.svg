@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- Skateboard deck - vibrant orange -->
+  <rect x="8" y="20" width="48" height="12" rx="6" fill="#FF6B00"/>
+  <!-- Left wheel -->
+  <circle cx="18" cy="38" r="5" fill="#333333"/>
+  <circle cx="18" cy="38" r="2" fill="#666666"/>
+  <!-- Right wheel -->
+  <circle cx="46" cy="38" r="5" fill="#333333"/>
+  <circle cx="46" cy="38" r="2" fill="#666666"/>
+  <!-- Left truck -->
+  <rect x="15" y="32" width="6" height="4" rx="1" fill="#555555"/>
+  <!-- Right truck -->
+  <rect x="43" y="32" width="6" height="4" rx="1" fill="#555555"/>
+  <!-- Grip tape lines -->
+  <line x1="14" y1="23" x2="50" y2="23" stroke="#CC5500" stroke-width="0.5" opacity="0.5"/>
+  <line x1="14" y1="26" x2="50" y2="26" stroke="#CC5500" stroke-width="0.5" opacity="0.5"/>
+</svg>
