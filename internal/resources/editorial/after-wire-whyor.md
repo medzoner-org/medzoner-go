@@ -1,7 +1,7 @@
 ---
 slug: after-wire-whyor
 title: "After Wire: compile-time dependency injection with whyor"
-description: "Why I built whyor, a compile-time dependency injection tool for Go: plain generated code, a Wire migration example, and honest limits."
+description: "Why I built whyor, a compile-time dependency injection tool for Go: readable generated code, error-aware cleanup, automatic Wire migration, and honest limits."
 deck: "Declare the graph. Generate the wiring. Ship ordinary Go. Why I built a DI generator that keeps application startup explicit—and where it still needs work."
 author:
   name: Mehdi Youb
@@ -13,7 +13,7 @@ image: /public/images/whyor-social.png
 image_alt: whyor turns explicit constructors and an injector declaration into ordinary Go.
 status: published
 published_at: 2026-10-07T20:55:54+02:00
-updated_at: 2026-10-10T14:34:58+02:00
+updated_at: 2026-12-29T23:13:10+01:00
 ---
 
 ## Why keep compile-time DI? {#why}
@@ -22,9 +22,9 @@ I like constructors that tell me what a component needs. A repository takes a da
 
 That is the part of [Google Wire](https://github.com/google/wire) I wanted to preserve. Wire generates initialization code from provider declarations; the result is Go that can be reviewed and debugged normally. The repository was archived in August 2025. That left room to explore an alternative, not a reason to hide the wiring behind another framework.
 
-[whyor](https://github.com/Medzoner/whyor) is my take on that approach: generic declarations, explicit constructors and generated Go. It is not an official continuation of Wire, and it is not a drop-in replacement.
+[whyor](https://github.com/Medzoner/whyor) is my take on that approach: generic declarations, explicit constructors and generated Go. It is not an official continuation of Wire, and it is not a drop-in replacement. If you want your Wire code to keep working unchanged, use the maintained fork [goforj/wire](https://github.com/goforj/wire).
 
-> **Current status:** whyor is pre-1.0. The examples below target v0.12.0 and require Go 1.27.1+. Treat the API as evolving and test a migration on a branch before adopting it.
+> **Current status:** whyor is pre-1.0. The examples below target v0.14.0 and require Go 1.26+. Treat the API as evolving and test a migration on a branch before adopting it.
 
 ## Start with ordinary constructors {#example}
 
@@ -91,12 +91,13 @@ func main() {
 ```
 
 ```sh
-go install github.com/Medzoner/whyor/cmd/whyor@v0.12.0
-go get github.com/Medzoner/whyor@v0.12.0
-whyor gen .
+go get -tool github.com/Medzoner/whyor/cmd/whyor@v0.14.0
+go tool whyor gen .
 go run .
 # Hello, Go
 ```
+
+`go get -tool` records the generator version in `go.mod`, and `go tool` builds it with your application's Go toolchain. The commands below use the shorter `whyor` form.
 
 ## The output is the point {#generated}
 
@@ -110,20 +111,28 @@ The generated `whyor_gen.go` is small enough to read:
 package main
 
 func InitApp(name string) *App {
-    v1 := NewConfig(name)
-    v2 := NewStore(v1)
-    v3 := NewApp(v2)
-    return v3
+    config := NewConfig(name)
+    memoryStore := NewStore(config)
+    app := NewApp(memoryStore)
+    return app
 }
 ```
 
-There is no container lookup at runtime. No reflection is needed for the DI wiring. Commit this file: ordinary application builds do not need to execute the generator. Generated variable names are an implementation detail, not an API to depend on.
+There is no container lookup at runtime. No reflection is needed for the DI wiring. Commit this file: ordinary application builds do not need to execute the generator. Local variables are named after what they hold, but those names are an implementation detail, not an API to depend on.
 
 ![Constructors and an injector declaration go through whyor gen to become plain Go constructor calls.](/public/images/whyor-flow.svg "The graph is declared at development time; the application runs ordinary constructor calls.")
 
 ## Moving from Wire without rewriting constructors {#migration}
 
-The model is familiar, but the declaration API differs. A typical set-and-binding migration looks like this:
+The model is familiar, but the declaration API differs. Since v0.13.0, whyor can convert it for you:
+
+```sh
+whyor migrate       # dry run: prints the plan, writes nothing
+whyor migrate -w    # applies it; start from a clean git tree
+whyor gen ./...
+```
+
+If it finds a construct it does not support, it lists every occurrence and changes nothing. A typical set-and-binding migration looks like this:
 
 ```diff
 - //go:build wireinject
@@ -142,11 +151,13 @@ The model is familiar, but the declaration API differs. A typical set-and-bindin
 + panic(whyor.Build(Providers, NewApp))
 ```
 
-Remove the obsolete Wire-generated file, regenerate, then run the same tests as before. Keep constructor implementations in untagged files: unlike Wire, whyor does not copy local helpers out of a tagged declaration file.
+The command also removes the obsolete Wire-generated file. Unlike Wire, whyor does not copy local helpers out of a tagged declaration file, so `migrate` moves them to an ordinary one. Then run the same tests as before.
 
-I used this approach in my own Go application, medzoner-go, with composition roots for the server, its mock-backed test server and database migrations. The migration included compilation, freshness checks, unit tests and HTTP scenarios. Initially failing scenarios also failed with the old Wire output: comparing that baseline helped separate application validation bugs from DI changes.
+I tried it on public projects I did not write. [kratos-layout](https://github.com/go-kratos/kratos-layout) and [gin-admin](https://github.com/LyricTian/gin-admin) converted, generated and built without manual edits to their declarations. The [Go CDK samples](https://github.com/google/go-cloud) did not generate: their library exports sets declared with Wire, which whyor cannot read.
 
-That is useful evidence, but it is an author's own application—not independent adoption, a benchmark or a production certification. The [migration guide](https://github.com/Medzoner/whyor/blob/main/docs/migrating-from-wire.md) and [case-study notes](https://github.com/Medzoner/whyor/blob/main/docs/case-study-medzoner-go.md) explain the boundaries.
+Before that command existed, I migrated my own application, medzoner-go, by hand, with composition roots for the server, its mock-backed test server and database migrations. The migration included compilation, freshness checks, unit tests and HTTP scenarios. Initially failing scenarios also failed with the old Wire output: comparing that baseline helped separate application validation bugs from DI changes.
+
+That is useful evidence, but these are the author's own checks—not independent adoption or a production certification. The [migration guide](https://github.com/Medzoner/whyor/blob/main/docs/migrating-from-wire.md) and [case-study notes](https://github.com/Medzoner/whyor/blob/main/docs/case-study-medzoner-go.md) explain the boundaries.
 
 ## What I wanted beyond basic wiring {#extras}
 
@@ -154,7 +165,7 @@ That is useful evidence, but it is an author's own application—not independent
 - **Slice providers:** `whyor.Many[Handler](NewUsers, NewOrders)` provides a slice in declaration order.
 - **Interface choices:** use explicit `Bind`, or opt into `AutoBind` when exactly one registered candidate implements the requested interface.
 - **Visible graphs:** `whyor show` prints a tree; `-f json`, `-f dot` and `-f mermaid` make the graph available to other tools.
-- **Freshness checks:** `whyor check ./...` fails when versioned output needs regeneration. It complements compilation and tests; it does not replace them.
+- **Freshness checks:** `whyor check ./...` fails when versioned output needs regeneration, or when a generated file no longer has an injector. It complements compilation and tests; it does not replace them.
 
 ```text
 $ whyor show .
@@ -172,7 +183,15 @@ These features should help explain the application, not make its composition mys
 
 Resource-owning providers may return a cleanup. Legacy `func()` callbacks remain supported; modern injectors can return `whyor.Cleanup`, a `func(context.Context) error`.
 
-Cleanups run in reverse acquisition order. In modern mode, every acquired cleanup is attempted and errors are combined with `errors.Join`. The caller supplies the shutdown context. If initialization fails, errors from previously acquired cleanups are joined with the initialization error.
+Cleanups run in reverse acquisition order. In modern mode, every acquired cleanup is attempted and errors are combined with `errors.Join`. The caller supplies the shutdown context:
+
+```go
+func InitApp(ctx context.Context) (*App, whyor.Cleanup, error) {
+    panic(whyor.Build(NewDB, whyor.Closer[*DB](), NewCache, NewApp))
+}
+```
+
+`Closer` registers an existing `Close` method, so `NewDB` does not need to return a cleanup itself. If initialization fails, errors from previously acquired cleanups are joined with the initialization error.
 
 > **A deliberate limit:** rollback removes acquisition cancellation and deadlines, and no timeout is added automatically. Cleanup implementations must bound blocking operations themselves. Callbacks are synchronous, cooperative and not automatically idempotent.
 
@@ -180,15 +199,17 @@ That keeps lifecycle ownership with the application instead of introducing a fra
 
 ## What is not finished {#limits}
 
-whyor is still pre-1.0. Generic provider arguments must be explicit, method and variadic providers are unsupported, and platform-specific wiring needs more validation. It is not intended to discover every constructor or provide implicit request/singleton scopes.
+whyor is still pre-1.0. Generic provider arguments must be explicit, methods are unsupported as providers, and platform-specific wiring needs more validation. It is not intended to discover every constructor or provide implicit request/singleton scopes.
 
-Recent stabilization work fixed typed values, generated-name collisions and output ownership checks. More work remains before promising a frozen API. I keep [verified contracts](https://github.com/Medzoner/whyor/blob/main/docs/guarantees.md) separate from [roadmap items](https://github.com/Medzoner/whyor/blob/main/ROADMAP.md).
+Wire sets exported by third-party libraries cannot be read. More work remains before promising a frozen API. I keep [verified contracts](https://github.com/Medzoner/whyor/blob/main/docs/guarantees.md) separate from [roadmap items](https://github.com/Medzoner/whyor/blob/main/ROADMAP.md).
 
-I am not presenting faster startup, lower memory use or broad production reliability without measurements. The current value is explicit composition, readable output and actionable migration feedback.
+Generation is faster than it was, because whyor now reads the Go build cache instead of type-checking every dependency from source. In my benchmark of 100 packages, regenerating without changes takes 0.21 s, against 1.10 s for Google Wire. goforj/wire is faster still, at 0.01 s, because it keeps its own cache. The [comparison](https://github.com/Medzoner/whyor/blob/main/docs/comparison.md) has the other scenarios, the memory use and the script to reproduce them. With an empty build cache, the first run is much slower.
+
+I make no claim about application startup or broad production reliability. The current value is explicit composition, readable output and actionable migration feedback.
 
 ## Try one composition package {#try}
 
-If you use Wire, start with one injector on a branch. Capture the baseline test results, migrate the declaration, inspect the output and run the same checks again. You do not have to migrate the whole application to evaluate the idea.
+If you use Wire, start with one injector on a branch. Capture the baseline test results, run `whyor migrate`, inspect the output and run the same checks again. You do not have to migrate the whole application to evaluate the idea.
 
 > [!CTA]
 >
