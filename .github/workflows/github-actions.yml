@@ -44,7 +44,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  GO_VERSION: '1.27.x'
+  GO_VERSION: '1.27.5'
   # Keep both namespaces private during and after the gomedz migration.
   # Environment values take precedence over go-setup's persisted Go settings.
   GOPRIVATE: 'github.com/Medzoner/*,github.com/medzoner-org/*'
@@ -54,7 +54,7 @@ jobs:
   # Évite l'exécution dupliquée push + pull_request pour la même branche du même repo.
   ci-lint:
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository }}
-    runs-on: medzoner-runner
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
@@ -81,7 +81,7 @@ jobs:
 
   ci-test:
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository }}
-    runs-on: medzoner-runner
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
       GOPATH: /home/runner/work/medzoner-go/go
@@ -135,7 +135,7 @@ jobs:
     # Build des binaires en parallèle de lint/test. Le résultat est partagé avec
     # cd-release via un artefact → on évite de recompiler côté release.
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository }}
-    runs-on: medzoner-runner
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
       GOPATH: /home/runner/work/medzoner-go/go
@@ -166,7 +166,7 @@ jobs:
 
   ci-security:
     if: github.event_name == 'workflow_dispatch' && inputs.run-security
-    runs-on: medzoner-runner
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
       - name: Run gosec
@@ -177,7 +177,6 @@ jobs:
   ci-vuln:
     # Scan rapide des CVEs Go (modules + stdlib). Tourne en parallèle, ne bloque pas le pipeline.
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository }}
-    # Isolate the scan from the self-hosted runner where it repeatedly hangs.
     runs-on: ubuntu-latest
     continue-on-error: true
     timeout-minutes: 10
@@ -207,7 +206,7 @@ jobs:
 
   cd-release:
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    runs-on: medzoner-runner
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     needs: [ ci-lint, ci-test, ci-build ]
     steps:
